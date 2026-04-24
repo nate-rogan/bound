@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Bound — LLM Chain Playground</title>
+<style>
+  :root {
+    --bg: #0b0d10;
+    --panel: #13171c;
+    --panel-2: #191e25;
+    --border: #222830;
+    --fg: #e8eaed;
+    --muted: #8b95a0;
+    --accent: #4a9eff;
+    --accent-weak: rgba(74, 158, 255, 0.12);
+    --cloud: #4a9eff;
+    --local: #22c55e;
+    --error: #ef4444;
+    --success: #22c55e;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+    /* provider brand colors */
+    --p-anthropic: #d97757;
+    --p-openai: #10a37f;
+    --p-google: #4285f4;
+    --p-xai: #232323;
+    --p-ollama: #22c55e;
+  }
+  @media (prefers-color-scheme: light) {
+    :root {
+      --bg: #fafafa; --panel: #fff; --panel-2: #f4f4f5; --border: #e5e7eb; --fg: #111827; --muted: #6b7280;
+      --accent-weak: rgba(74, 158, 255, 0.1);
+      --p-xai: #111;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font-family: system-ui, -apple-system, sans-serif; line-height: 1.5; }
+  .wrap { max-width: 960px; margin: 0 auto; padding: 32px 20px; }
+  h1 { font-size: 22px; margin: 0 0 4px; font-weight: 600; letter-spacing: -0.01em; }
+  .sub { color: var(--muted); font-size: 14px; margin-bottom: 28px; }
+  .sub code { background: var(--panel); padding: 1px 6px; border-radius: 4px; font-size: 12px; }
+
+  /* rail: single continuous line down the left, chips hang off it */
+  .rail-wrap { position: relative; padding-left: 52px; }
+  .rail-wrap::before {
+    content: ''; position: absolute; left: 19px; top: 20px; bottom: 20px;
+    width: 2px; background: var(--border); border-radius: 2px;
+  }
+
+  /* numbered chip */
+  .chip {
+    position: absolute; left: -50px; top: 14px;
+    width: 34px; height: 34px; border-radius: 50%;
+    background: var(--panel); border: 2px solid var(--border);
+    color: var(--muted); font-weight: 600; font-size: 13px; font-family: var(--mono);
+    display: flex; align-items: center; justify-content: center;
+    z-index: 2; transition: border-color 120ms, color 120ms, background 120ms;
+  }
+  .chip.done { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .chip.err { background: var(--bg); border-color: var(--error); color: var(--error); }
+  .chip.running { border-color: var(--accent); color: var(--accent); animation: pulse 1.4s ease-in-out infinite; }
+  .chip.reply { width: 22px; height: 22px; font-size: 10px; left: -45px; top: 17px; border-style: dashed; }
+
+  @keyframes pulse {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(74, 158, 255, 0.45); }
+    50% { box-shadow: 0 0 0 8px rgba(74, 158, 255, 0); }
+  }
+
+  /* step cards */
+  .step {
+    position: relative; background: var(--panel); border: 1px solid var(--border);
+    border-radius: 10px; padding: 16px 18px; margin-bottom: 14px;
+    transition: border-color 120ms, box-shadow 120ms;
+  }
+  .step:hover { border-color: var(--panel-2); }
+  .step-head { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+  .step-head select { flex: 1; min-width: 0; }
+
+  label { display: block; font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 4px; font-weight: 500; }
+  select, textarea, input {
+    font: inherit; color: inherit; background: var(--bg);
+    border: 1px solid var(--border); border-radius: 6px; padding: 8px 10px; width: 100%;
+  }
+  select:focus, textarea:focus, input:focus { outline: none; border-color: var(--accent); }
+  textarea { font-family: var(--mono); font-size: 13px; resize: vertical; min-height: 60px; line-height: 1.5; }
+
+  /* model avatar — provider-colored initials circle */
+  .avatar {
+    width: 26px; height: 26px; border-radius: 50%; color: #fff;
+    font-size: 10px; font-weight: 700; font-family: var(--mono);
+    display: inline-flex; align-items: center; justify-content: center;
+    letter-spacing: -0.3px; flex-shrink: 0;
+  }
+  .avatar.anthropic { background: var(--p-anthropic); }
+  .avatar.openai { background: var(--p-openai); }
+  .avatar.google { background: var(--p-google); }
+  .avatar.xai { background: var(--p-xai); }
+  .avatar.ollama { background: var(--p-ollama); }
+
+  .remove-btn {
+    background: transparent; border: 1px solid var(--border); color: var(--muted);
+    padding: 4px 8px; width: auto; cursor: pointer; font-size: 12px; border-radius: 5px;
+  }
+  .remove-btn:hover { color: var(--error); border-color: var(--error); }
+
+  /* action row */
+  .btn-row { display: flex; gap: 10px; margin: 18px 0 8px; padding-left: 52px; }
+  .btn-row button { width: auto; padding: 10px 18px; cursor: pointer; font-weight: 500; font-size: 14px; border-radius: 7px; border: none; }
+  .btn-add { background: var(--panel-2); color: var(--fg); border: 1px dashed var(--border); }
+  .btn-add:hover { border-color: var(--accent); color: var(--accent); }
+  .btn-run { background: var(--accent); color: #fff; box-shadow: 0 1px 0 rgba(0,0,0,0.1); }
+  .btn-run:hover { filter: brightness(1.1); }
+  .btn-run:disabled { opacity: 0.55; cursor: not-allowed; filter: none; }
+
+  /* location badge on the step/trace head */
+  .badge {
+    display: inline-flex; align-items: center; gap: 4px;
+    padding: 2px 8px; border-radius: 12px; font-size: 10px; font-weight: 600;
+    text-transform: uppercase; letter-spacing: 0.5px;
+  }
+  .badge-cloud { background: rgba(74, 158, 255, 0.12); color: var(--cloud); }
+  .badge-local { background: rgba(34, 197, 94, 0.12); color: var(--local); }
+
+  /* trace */
+  .trace { margin-top: 28px; }
+  .trace-header {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    padding-left: 52px; margin-bottom: 14px;
+  }
+  .trace-header h2 {
+    font-size: 12px; font-weight: 600; margin: 0; color: var(--muted);
+    text-transform: uppercase; letter-spacing: 0.7px;
+  }
+  .trace-item {
+    position: relative; background: var(--panel); border: 1px solid var(--border);
+    border-radius: 10px; padding: 12px 14px; margin-bottom: 8px;
+  }
+  .trace-item.err { border-color: var(--error); }
+  .trace-item.is-reply { background: var(--panel-2); }
+  .trace-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 8px; flex-wrap: wrap; }
+  .trace-head-left { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1; }
+  .trace-title { font-weight: 600; font-size: 13px; color: var(--fg); }
+  .trace-model { color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .meta-group { display: flex; gap: 10px; font-family: var(--mono); font-size: 11px; color: var(--muted); flex-wrap: wrap; }
+  .meta-group .cost { color: var(--success); font-weight: 600; }
+  .meta-group .cost.zero { color: var(--local); }
+  .trace-body {
+    font-family: var(--mono); font-size: 12.5px; line-height: 1.55; white-space: pre-wrap;
+    padding: 10px 12px; background: var(--bg); border: 1px solid var(--border);
+    border-radius: 6px; max-height: 280px; overflow-y: auto;
+  }
+  .trace-err { color: var(--error); font-family: var(--mono); font-size: 12px; padding: 6px 0; }
+
+  /* totals */
+  .totals {
+    display: flex; gap: 22px; padding: 14px 18px; background: var(--panel-2);
+    border: 1px solid var(--border); border-radius: 10px; margin-top: 14px;
+    font-size: 13px; flex-wrap: wrap; margin-left: 52px;
+  }
+  .totals strong { font-family: var(--mono); color: var(--fg); }
+  .totals span { color: var(--muted); }
+  .totals .total-cost strong { color: var(--success); }
+
+  .hint { font-size: 12px; color: var(--muted); margin-top: 6px; font-style: italic; }
+
+  /* reply action + form */
+  .trace-actions { margin-top: 10px; display: flex; gap: 8px; }
+  .reply-btn {
+    background: transparent; border: 1px solid var(--border); color: var(--muted);
+    padding: 4px 10px; width: auto; cursor: pointer; font-size: 12px; border-radius: 5px;
+  }
+  .reply-btn:hover { color: var(--accent); border-color: var(--accent); }
+  .reply-form {
+    margin-top: 10px; padding: 12px; background: var(--bg);
+    border: 1px solid var(--accent); border-radius: 8px;
+    display: flex; flex-direction: column; gap: 8px;
+  }
+  .reply-sel-row { display: flex; }
+  .reply-btn-row { display: flex; gap: 8px; }
+  .reply-btn-row button { width: auto; padding: 6px 14px; cursor: pointer; font-size: 13px; border-radius: 6px; border: none; }
+
+  /* mobile tweaks */
+  @media (max-width: 600px) {
+    .wrap { padding: 20px 14px; }
+    .rail-wrap { padding-left: 42px; }
+    .rail-wrap::before { left: 15px; }
+    .chip { left: -40px; width: 28px; height: 28px; font-size: 12px; }
+    .chip.reply { left: -37px; width: 20px; height: 20px; font-size: 9px; top: 15px; }
+    .btn-row { padding-left: 42px; }
+    .totals { margin-left: 42px; gap: 14px; }
+    .trace-header { padding-left: 42px; }
+    .step { padding: 14px; }
+    .trace-item { padding: 11px 12px; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Bound</h1>
+  <p class="sub">Chain LLM calls — pick a model per step, use <code>{{prev}}</code> to reference the previous step's output. Reply to any step inline.</p>
+
+  <div id="steps" class="rail-wrap"></div>
+
+  <div class="btn-row">
+    <button id="add-step" class="btn-add">+ Add step</button>
+    <button id="run-chain" class="btn-run">&#9654; Run chain</button>
+    <button id="clear-trace" class="btn-add" title="Clear trace and reset step outputs">Clear</button>
+  </div>
+
+  <div id="trace" class="trace rail-wrap" hidden></div>
+</div>
+<script src="/app.js"></script>
+</body>
+</html>
